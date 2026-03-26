@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant U as User
+    participant C as Coordinator
+    participant R as Researcher
+    participant V as Reviewer
+    participant D as Delivery
+
+    U->>C: Structured task request
+    C->>R: Collect findings
+    R-->>C: Intermediate result
+    C->>V: Review / refine output
+    V-->>C: Approved result
+    C->>D: Final user-facing answer
+    D-->>U: Delivered response

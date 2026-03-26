@@ -1,0 +1,35 @@
+agents:
+  - id: coordinator
+    role: workflow_orchestrator
+    responsibilities:
+      - route_requests
+      - assign_workflow
+      - track_delivery_ownership
+      - finalize_user_visible_output
+
+  - id: researcher
+    role: information_gathering
+    responsibilities:
+      - collect_relevant_inputs
+      - prepare_structured_findings
+      - return_intermediate_result
+
+  - id: reviewer
+    role: quality_control
+    responsibilities:
+      - verify_consistency
+      - improve_clarity
+      - reduce_risk_of_incorrect_output
+
+  - id: voice_agent
+    role: speech_pipeline_handler
+    responsibilities:
+      - handle_voice_input
+      - coordinate_stt_tts_steps
+      - produce_voice_friendly_output
+
+workflow_rules:
+  default_entry_agent: coordinator
+  require_final_owner: true
+  allow_multi_agent_handoff: true
+  prevent_duplicate_delivery: true

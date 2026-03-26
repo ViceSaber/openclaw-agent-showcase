@@ -1,0 +1,15 @@
+flowchart TD
+    A[User Message / Voice] --> B[Ingress Layer]
+    B --> C{Voice Input?}
+    C -- Yes --> D[Speech-to-Text]
+    C -- No --> E[Context Assembly]
+    D --> E
+    E --> F[Router]
+    F --> G[Agent Workflow / Handoff]
+    G --> H[Model Invocation]
+    H --> I[Response Assembly]
+    I --> J{Voice Output?}
+    J -- Yes --> K[Text-to-Speech]
+    J -- No --> L[Delivery Layer]
+    K --> L
+    L --> M[Status Ledger / Monitoring]

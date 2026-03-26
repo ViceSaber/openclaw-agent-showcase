@@ -1,0 +1,29 @@
+delivery:
+  default_mode: reply
+  enable_dedupe: true
+  dedupe_window_seconds: 60
+  retry_on_transient_failure: true
+  max_delivery_retries: 2
+
+channels:
+  telegram:
+    enabled: true
+    supports_voice: true
+    supports_media: true
+
+  discord:
+    enabled: false
+    supports_voice: false
+    supports_media: true
+
+voice_output:
+  enabled: true
+  preferred_format: ogg_opus
+  fallback_to_text: true
+
+status_tracking:
+  enabled: true
+  record_received: true
+  record_running: true
+  record_result: true
+  stale_running_seconds: 120

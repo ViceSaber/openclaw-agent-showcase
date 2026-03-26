@@ -1,0 +1,56 @@
+[
+  {
+    "task": "req_demo_001",
+    "state": "RECEIVED",
+    "timestamp": "2026-03-26T09:00:00Z",
+    "actor": "ingress"
+  },
+  {
+    "task": "req_demo_001",
+    "state": "RUNNING",
+    "timestamp": "2026-03-26T09:00:02Z",
+    "actor": "coordinator"
+  },
+  {
+    "task": "req_demo_001",
+    "state": "WAITING_CHILD",
+    "timestamp": "2026-03-26T09:00:04Z",
+    "actor": "coordinator",
+    "details": {
+      "assigned_role": "researcher"
+    }
+  },
+  {
+    "task": "req_demo_001",
+    "state": "CHILD_RESULT",
+    "timestamp": "2026-03-26T09:00:09Z",
+    "actor": "researcher"
+  },
+  {
+    "task": "req_demo_001",
+    "state": "WAITING_CHILD",
+    "timestamp": "2026-03-26T09:00:11Z",
+    "actor": "coordinator",
+    "details": {
+      "assigned_role": "reviewer"
+    }
+  },
+  {
+    "task": "req_demo_001",
+    "state": "CHILD_RESULT",
+    "timestamp": "2026-03-26T09:00:15Z",
+    "actor": "reviewer"
+  },
+  {
+    "task": "req_demo_001",
+    "state": "DELIVERING",
+    "timestamp": "2026-03-26T09:00:17Z",
+    "actor": "coordinator"
+  },
+  {
+    "task": "req_demo_001",
+    "state": "RESULT",
+    "timestamp": "2026-03-26T09:00:19Z",
+    "actor": "delivery"
+  }
+]

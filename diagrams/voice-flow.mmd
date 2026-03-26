@@ -1,0 +1,7 @@
+flowchart LR
+    A[Voice Message] --> B[STT]
+    B --> C[Routing]
+    C --> D[LLM Response]
+    D --> E[TTS]
+    E --> F[Voice Delivery]
+    E --> G[Text Fallback]

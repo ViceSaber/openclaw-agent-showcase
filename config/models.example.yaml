@@ -1,0 +1,57 @@
+defaults:
+  routing_mode: task_based
+  enable_fallback: true
+  max_retry_count: 2
+  timeout_seconds: 45
+
+tiers:
+  default:
+    provider: example_provider
+    model: provider/default-model
+    use_cases:
+      - chat
+      - short_summary
+      - general_task
+
+  premium:
+    provider: example_provider
+    model: provider/premium-model
+    use_cases:
+      - complex_reasoning
+      - synthesis
+      - multi_step_planning
+
+  utility:
+    provider: example_provider
+    model: provider/utility-model
+    use_cases:
+      - classification
+      - cleanup
+      - lightweight_transform
+
+  fallback:
+    provider: example_provider
+    model: provider/fallback-model
+    use_cases:
+      - degraded_mode
+      - provider_failure
+      - rate_limit_recovery
+
+routing:
+  voice_input:
+    preferred_tier: default
+    constraints:
+      - concise_output
+      - lower_latency
+
+  long_form_analysis:
+    preferred_tier: premium
+    fallback_tier: default
+
+  structured_workflow:
+    preferred_tier: premium
+    fallback_tier: default
+
+  low_risk_utility:
+    preferred_tier: utility
+    fallback_tier: default
