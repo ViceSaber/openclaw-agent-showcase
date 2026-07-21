@@ -1,0 +1,127 @@
+%% Entity-relationship overview of the status ledger
+%% Source of truth: schema/status_ledger.sql
+%%
+%% Relationship notation:
+%%   ── FK ──     = enforced by a schema-level FOREIGN KEY constraint
+%%   ── app ──    = joined in application code by column-name convention
+%%                  (no DB-level FK; see schema/task-state-machine.md for the rationale)
+%%
+%% Only primary keys and relationship columns are shown. Full column lists
+%% are in schema/status_ledger.sql.
+
+erDiagram
+    TASK_EVENT }o--|| TASK_SNAPSHOT : "app: same req"
+    TASK_EVENT {
+        INTEGER id PK
+        TEXT event_id UK
+        TEXT req
+        TEXT parent_req
+        TEXT state
+        INTEGER terminal
+        TEXT dedupe_key
+        TEXT source_event_id_out
+    }
+    TASK_SNAPSHOT {
+        TEXT req PK
+        TEXT current_state
+        INTEGER terminal
+        TEXT last_event_id
+        TEXT agent_id
+    }
+
+    DISPATCH_QUEUE }o--o| TASK_EVENT : "app: source_event_id ~ event_id"
+    DISPATCH_QUEUE {
+        INTEGER id PK
+        TEXT queue_id UK
+        TEXT source_event_id
+        TEXT task_id
+        TEXT action_type
+        TEXT status
+        INTEGER priority
+        INTEGER attempt_count
+        TEXT claimed_by
+    }
+
+    WORKFLOW_RUN ||--o{ WORKFLOW_EVENT : "app: same run_id"
+    WORKFLOW_RUN {
+        TEXT run_id PK
+        TEXT workflow_name
+        TEXT current_step
+        TEXT status
+    }
+    WORKFLOW_EVENT {
+        INTEGER id PK
+        TEXT run_id
+        TEXT step_id
+        TEXT event_type
+    }
+
+    WORKFLOW_RUN ||--o{ SUBAGENT_SPAWN : "app: parent_task_id ~ run context"
+    SUBAGENT_SPAWN {
+        TEXT parent_task_id PK
+        TEXT child_task_id PK
+        TEXT target_agent
+        TEXT status
+    }
+
+    COORDINATOR_TASK ||--o{ COORDINATOR_EVENT : "FK: task_id (schema-enforced)"
+    COORDINATOR_TASK {
+        TEXT task_id PK
+        TEXT from_agent
+        TEXT to_agent
+        TEXT kind
+        TEXT status
+    }
+    COORDINATOR_EVENT {
+        INTEGER id PK
+        TEXT task_id FK
+        TEXT event_type
+    }
+
+    DELIVERY_LOG {
+        INTEGER id PK
+        TEXT dedupe_key
+        TEXT target
+        TEXT status
+        TEXT event_id
+        TEXT req
+    }
+    NOTIFICATION_LOG {
+        INTEGER id PK
+        TEXT req_id
+        TEXT state_transition
+        TEXT delivery_channel
+    }
+    NOTIFY_QUEUE {
+        INTEGER id PK
+        TEXT priority
+        TEXT status
+    }
+    CHAT_TASK {
+        TEXT req_id PK
+        TEXT state
+        TEXT owner_agent
+    }
+
+    AGENT_HEALTH {
+        TEXT agent PK
+        TEXT last_heartbeat
+        INTEGER active_tasks
+        TEXT status
+    }
+    DISPATCHER_HEARTBEAT {
+        TEXT dispatcher_name PK
+        TEXT last_heartbeat
+    }
+    HEALTH_CHECKS {
+        INTEGER id PK
+        TEXT actor
+        TEXT probe
+        TEXT status
+    }
+    WATCHDOG_LOG {
+        INTEGER id PK
+        TEXT source
+        TEXT source_id
+        TEXT closeout_status
+    }

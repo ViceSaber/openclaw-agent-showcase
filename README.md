@@ -51,6 +51,52 @@ It is a showcase of the system layer around AI applications: how requests are ro
 
 ---
 
+## What this showcase now includes — a real production ledger
+
+This repository began as architecture notes and small demo utilities. It now also contains
+the **actual schema and operational record of a multi-agent status ledger that ran in
+production for several weeks of concentrated use** — sanitized of all task content, agent identities, and chat
+identifiers, but with the table definitions, indexes, state machine, and aggregate
+statistics intact.
+
+If you are evaluating engineering depth, read these first:
+
+- [`schema/status_ledger.sql`](schema/status_ledger.sql) — the full database schema. 15+
+  tables, CHECK-constrained enums, composite indexes, one view. This single file is the
+  strongest evidence of database and system design.
+- [`schema/task-state-machine.md`](schema/task-state-machine.md) — the 11-state task
+  lifecycle, the four companion flags (`terminal`, `visible`, `wait_class`, `dedupe_key`),
+  and what the schema enforces vs. leaves to the app.
+- [`docs/operational-stats.md`](docs/operational-stats.md) — aggregate counts and
+  distributions from the real ledger, scoped to its active window: ~1,200 task events,
+  ~320 dispatch rows, 75 sub-agent spawns, 20 workflow runs, ~20,000 watchdog entries.
+  Proof the system ran, not just that it was designed.
+
+Then the **implementation**, not just the design:
+
+- [`runtime/ledger.py`](runtime/ledger.py) — the spine. Validates transitions against an
+  explicit state machine, writes event + snapshot + dispatch actions in a single atomic
+  transaction, enforces terminal-state uniqueness and idempotent enqueue.
+- [`runtime/dispatcher.py`](runtime/dispatcher.py) — claim-mode work queue consumer.
+  Conditional `UPDATE` for crash-safe concurrent claiming, exponential backoff,
+  dead-letter on exhaustion.
+- [`runtime/coordinator_spawn.py`](runtime/coordinator_spawn.py) — parent→child agent
+  delegation lifecycle with DEGRADED health gating and fallback agent selection.
+- [`runtime/workflow_engine.py`](runtime/workflow_engine.py) — YAML-defined multi-step
+  pipelines with auto-progression based on child task results.
+
+Then the supporting design docs:
+
+- [`schema/queue-and-retry.md`](schema/queue-and-retry.md) — priority queue with retry,
+  claim, dead-letter, and idempotent-enqueue semantics.
+- [`docs/workflow-pipeline.md`](docs/workflow-pipeline.md) — multi-step agent pipelines
+  (`review → recheck → notify-owner → done`) with parent→child delegation.
+- [`docs/reliability-mechanisms.md`](docs/reliability-mechanisms.md) — stale-run
+  detection, watchdog, cross-agent health monitoring, dead-letter, and crash-safe
+  dispatch.
+
+A short reading order for reviewers is in [`READING_GUIDE.md`](READING_GUIDE.md).
+
 ## System overview
 
 ```text
@@ -67,7 +113,10 @@ User Message / Voice
                     → Status Ledger / Monitoring
 ```
 
-This repository focuses on the **middle engineering layers**: routing, orchestration, reliability, and public-safe packaging.
+This repository focuses on the **middle engineering layers**: routing, orchestration,
+reliability, and public-safe packaging. The status ledger under "Monitoring" is the part
+whose schema and operational record are now published in [`schema/`](schema/) and
+[`docs/operational-stats.md`](docs/operational-stats.md).
 
 See also:
 - [`docs/architecture.md`](docs/architecture.md)
@@ -81,22 +130,32 @@ See also:
 ```text
 openclaw-agent-showcase/
 ├── README.md
+├── READING_GUIDE.md         ← start here if reviewing for hiring
 ├── LICENSE
 ├── .gitignore
 ├── .env.example
-├── docs/
-├── examples/
-├── scripts/
-├── config/
-└── diagrams/
+├── schema/                  ← production status ledger: SQL + state machine + queue design
+├── runtime/                 ← core orchestration modules (ledger, dispatcher, coordinator, workflow)
+├── docs/                    ← architecture, routing, pipeline, reliability, stats, sanitization
+├── examples/                ← redacted interaction and task-flow examples
+├── scripts/                 ← small public-safe demo utilities
+├── config/                  ← example-only configuration files
+└── diagrams/                ← Mermaid sources (system, handoff, voice, state machine, pipeline)
 ```
 
 ### Key folders
-- `docs/` — architecture and engineering notes
+- `schema/` — the actual `status_ledger` schema and the prose companions to its state
+  machine and dispatch queue.
+- `runtime/` — the core orchestration modules extracted from the production system:
+  `ledger.py` (event log + state machine + atomic dispatch writes), `dispatcher.py`
+  (claim-mode work queue), `coordinator_spawn.py` (parent→child delegation), and
+  `workflow_engine.py` (multi-step pipelines). **The strongest implementation evidence.**
+- `docs/` — architecture and engineering notes, including the operational statistics and
+  reliability mechanisms that show the ledger ran in production.
 - `examples/` — redacted interaction and task-flow examples
 - `scripts/` — small public-safe demo utilities
 - `config/` — example-only configuration files
-- `diagrams/` — source diagrams for repo visuals
+- `diagrams/` — Mermaid sources for every diagram in the repository
 
 ---
 
@@ -128,7 +187,10 @@ See [`docs/sanitization-boundary.md`](docs/sanitization-boundary.md) for the pub
 - speech-to-text
 - text-to-speech
 - messaging platform integration
-- SQLite task / status tracking
+- SQLite task / status tracking — production-grade: 15+ tables, CHECK-constrained state
+  machines, composite indexes, append-only event log plus current-state snapshot, priority
+  dispatch queue with retry/claim/dead-letter, workflow orchestration, watchdog and
+  cross-agent health monitoring. Full schema in [`schema/status_ledger.sql`](schema/status_ledger.sql).
 - workflow scripting and automation
 - docs-first architecture communication
 
@@ -152,11 +214,15 @@ That system layer is what this showcase is meant to highlight.
 
 ## Notes
 
-This is a **sanitized showcase repository**, not a full production dump.
+This is a **sanitized showcase repository**, not a full production dump. The schema,
+design docs, and aggregate statistics in [`schema/`](schema/) and [`docs/`](docs/) are
+real and from production; the task content, agent identities, and chat identifiers that
+flowed through them are not.
 
 If you are reviewing this repository from a hiring perspective, the main signals are:
-- system design thinking
-- workflow reliability awareness
+- system design thinking — see [`schema/status_ledger.sql`](schema/status_ledger.sql)
+- workflow reliability awareness — see [`docs/reliability-mechanisms.md`](docs/reliability-mechanisms.md)
+- production operation, not just design — see [`docs/operational-stats.md`](docs/operational-stats.md)
 - AI integration pragmatism
 - architecture communication quality
-- engineering judgment around safe public sharing
+- engineering judgment around safe public sharing — see [`docs/sanitization-boundary.md`](docs/sanitization-boundary.md)

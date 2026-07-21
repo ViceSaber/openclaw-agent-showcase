@@ -15,6 +15,10 @@ __pycache__/
 tmp/
 cache/
 runtime/
+!runtime/
+!runtime/**
+runtime/**/*.pyc
+runtime/**/__pycache__/
 data/
 venv/
 .venv/

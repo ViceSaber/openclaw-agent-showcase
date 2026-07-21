@@ -1,0 +1,14 @@
+%% Workflow pipeline — step transitions and end-to-end sequence
+%% Source of truth: schema/status_ledger.sql (workflow_runs, workflow_events, subagent_spawns)
+%% Companion doc: docs/workflow-pipeline.md
+
+%% --- Step graph (which steps exist and how they connect) ---
+flowchart LR
+    start([run created]) --> review
+    review -->|"child RESULT, pass"| notify[notify-owner]
+    review -->|"child RESULT, needs fix"| recheck
+    recheck -->|"fixed"| review
+    recheck -->|"not fixable"| notify
+    notify --> done([done / run completed])
+    review -.->|"child FAILED"| failed([run failed])
+    recheck -.->|"child FAILED"| failed

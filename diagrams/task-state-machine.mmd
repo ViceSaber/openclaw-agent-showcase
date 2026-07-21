@@ -1,0 +1,18 @@
+%% Task lifecycle state machine
+%% Source of truth: schema/status_ledger.sql (task_events CHECK constraint)
+%% Companion doc: schema/task-state-machine.md
+stateDiagram-v2
+    [*] --> DISPATCHED: enqueue via dispatch_queue
+    DISPATCHED --> ACKED: agent claims
+    ACKED --> RECEIVED: agent admits task
+    RECEIVED --> RUNNING: work starts
+    RUNNING --> WAITING: blocked on child/external
+    WAITING --> RUNNING: dependency resolved
+    RUNNING --> RESULT: success (terminal)
+    RUNNING --> FAILED: error (terminal)
+    RUNNING --> CANCELLED: aborted (terminal)
+    RECEIVED --> FAILED: pre-run failure (terminal)
+    ACKED --> OFFLINE: heartbeat lost
+    OFFLINE --> RECOVERED: agent returns
+    RECOVERED --> RECEIVED: re-admit
+    NOTE --> [*]: bookkeeping annotation, not a transition
