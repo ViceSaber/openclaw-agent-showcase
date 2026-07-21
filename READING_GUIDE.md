@@ -1,9 +1,20 @@
 # Reading Guide (for reviewers)
 
-If you are evaluating this repository and have limited time, read in this order. Each item
-says what it proves and how long it takes.
+If you are evaluating this repository and have limited time, use this order. Each item
+states the evidence it provides and its verification boundary.
 
-## The 5-minute path (3 files)
+## The 5-minute path
+
+### 0. Run the public workflow — 1 minute
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install .
+openclaw-showcase
+```
+
+This executes the credential-free ledger, dispatch, coordinator, and workflow path. It
+does not call a model or external messaging provider.
 
 ### 1. `schema/status_ledger.sql` — 2 minutes
 
@@ -24,15 +35,16 @@ joined in application code by column-name convention.
 
 ### 2. `docs/operational-stats.md` — 2 minutes
 
-Aggregate counts and distributions from the real ledger: ~1,200 task events, ~320 dispatch
-rows, 75 sub-agent spawns, 20 workflow runs, ~20,000 watchdog entries — all scoped to the
-system's active window. Counts and enums are exact; task names, agent identities, and chat
+Author-reported aggregate counts and distributions from the source ledger: ~1,200 task
+events, ~320 dispatch rows, 75 sub-agent spawns, 20 workflow runs, and ~20,000 watchdog
+entries, all scoped to the stated active window. Task names, agent identities, and chat
 identifiers are redacted.
 
-**What it proves:** the system actually ran for weeks of concentrated use, not just
-sketched on paper. The watchdog/heartbeat volume dwarfing the task volume is the signature
-of a continuously monitored system. The mix of `completed` and `failed` workflow runs is
-honest — a portfolio that reports 100% success is less credible.
+**What it supports:** if the author's source-ledger statement is accepted, the production
+system ran for weeks of concentrated use.
+The production database is private, so these aggregates are not independently reproducible
+from the repository. Use `openclaw-ledger-stats` to inspect the same query families on the
+fresh database produced by the public demo.
 
 ### 3. `schema/task-state-machine.md` — 1 minute
 
@@ -97,8 +109,8 @@ Add the original architecture and routing docs:
 
 ## What this repository is *not*
 
-- Not a drop-in SDK. The orchestration code itself is private; this is the schema, the
-  design docs, and the operational record.
+- Not a drop-in hosted SDK. The core orchestration path is public and runnable; production
+  model sessions, channel credentials, STT/TTS integrations, and watchdog code are private.
 - Not a benchmark. No latency or throughput claims. The evidence is structural (schema)
   and operational (counts), not comparative.
 - Not a tutorial. The prose assumes comfort with distributed-systems vocabulary
@@ -106,16 +118,13 @@ Add the original architecture and routing docs:
 
 ## The one-paragraph summary
 
-> A multi-agent voice and messaging system, run in production for several weeks of
-> concentrated use. This
-> repository publishes its status-ledger schema (15+ tables, schema-enforced state
-> machines, idempotent dispatch queue, workflow orchestration, watchdog and health
-> monitoring), the design docs explaining each mechanism, and aggregate operational
-> statistics from the real ledger — with all task content, agent identities, and chat
-> identifiers redacted. The schema is the strongest single artifact; the stats prove it
-> ran.
+> A runnable public showcase of the orchestration and reliability layer extracted from a
+> multi-agent voice and messaging system. It publishes the status-ledger schema, core
+> ledger/dispatcher/coordinator/workflow modules, a credential-free end-to-end demo,
+> design documentation, and reported aggregate production statistics. Private model and
+> channel integrations, task content, identities, and the production database are omitted.
 
 ## Where to start
 
-Open [`schema/status_ledger.sql`](schema/status_ledger.sql) first. If the schema holds your
-attention, the rest of the repository rewards the time.
+Run `openclaw-showcase` first, then open
+[`schema/status_ledger.sql`](schema/status_ledger.sql) and `runtime/ledger.py`.

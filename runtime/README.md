@@ -1,15 +1,15 @@
 # Runtime — Core Orchestration Modules
 
-This directory contains the core orchestration modules extracted from the production
-multi-agent system. They are published as evidence of **implementation depth** — the
-schema in [`../schema/status_ledger.sql`](../schema/status_ledger.sql) shows the design;
-the modules here show the design being executed.
+This directory contains the public core orchestration modules for the showcased
+multi-agent system. They provide inspectable **implementation evidence**: the schema in
+[`../schema/status_ledger.sql`](../schema/status_ledger.sql) shows the design, and the
+credential-free demo shows these modules executing that design locally.
 
-These are **not** a drop-in SDK. The agent session loops, channel integration, and the
-watchdog process are intentionally omitted. What remains is the layer that turns the
-status ledger into a living system: a dispatcher that consumes the work queue, a ledger
-that enforces the state machine, a coordinator that delegates to sub-agents, and a
-workflow engine that drives multi-step pipelines.
+These are **not** a drop-in hosted SDK. The production agent session loops, channel
+integration, and watchdog process are intentionally omitted. The public repository uses
+local-only adapters so the remaining path is runnable: a dispatcher consumes the work
+queue, a ledger enforces the state machine, a coordinator delegates to sub-agents, and a
+workflow engine drives multi-step pipelines.
 
 ## Modules
 
@@ -55,8 +55,14 @@ spawn is blocked (queued) rather than dropped.
 
 Loads workflow definitions from YAML (`steps: [{id, agent, action, on_complete, on_fail}]`),
 tracks execution in `workflow_runs` + `workflow_events`, and auto-advances the current
-step when the child task reports a result. Supports conditional pass-next (advance on
-review outcome) and fail paths.
+step when the child task reports a result. Supports explicit success and failure
+transitions while carrying result context between steps.
+
+### `demo.py` — runnable public path
+
+Creates a fresh SQLite ledger, runs the included `showcase-review` workflow through a
+researcher and reviewer, consumes dispatch rows with local-only handlers, and prints a
+machine-readable summary. It uses no API keys and does not pretend to send real messages.
 
 ## Design principles visible in the code
 
@@ -73,13 +79,12 @@ review outcome) and fail paths.
 
 ## What is NOT here (and why)
 
-- **Agent session loops.** The code that actually invokes models, handles tool calls,
+- **Production agent session loops.** The code that actually invokes models, handles tool calls,
   and manages conversation context is private. It is not where the engineering depth
   lives — the coordination layer is.
-- **Channel integration.** `runtime.notify_queue` and `runtime.template_notifier` are
-  referenced as optional imports. They carry channel credentials and message templates
-  that cannot be published. Where they are referenced, the call is guarded so the
-  orchestration flow stays readable without the channel layer present.
+- **Production channel integration.** The public dispatch and notification adapters write
+  local audit outcomes only. Tokens, chat identities, provider SDKs, and production
+  templates are not included.
 - **The watchdog process.** Its design is documented in
   [`../docs/reliability-mechanisms.md`](../docs/reliability-mechanisms.md); the code is
   a long, single-file supervisor that mixes system checks with domain checks and is not
@@ -91,3 +96,4 @@ review outcome) and fail paths.
 2. [`dispatcher.py`](dispatcher.py) — how work enters `DISPATCHED`
 3. [`coordinator_spawn.py`](coordinator_spawn.py) — how parents delegate to children
 4. [`workflow_engine.py`](workflow_engine.py) — how multi-step pipelines compose the above
+5. [`demo.py`](demo.py) — how to execute the public path end to end

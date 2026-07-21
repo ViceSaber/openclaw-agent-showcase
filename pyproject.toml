@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openclaw-agent-showcase"
+version = "0.1.0"
+description = "Runnable public-safe multi-agent orchestration and reliability showcase"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "ViceSaber" }]
+dependencies = ["PyYAML>=6.0,<7"]
+
+[project.scripts]
+openclaw-showcase = "runtime.demo:main"
+openclaw-ledger-stats = "scripts.ledger_stats:main"
+
+[tool.setuptools.packages.find]
+include = ["config*", "runtime*", "schema*", "scripts*", "workflows*"]
+
+[tool.setuptools.package-data]
+config = ["*.json"]
+schema = ["*.sql"]
+workflows = ["*.yaml"]

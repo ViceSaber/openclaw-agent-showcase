@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ log = logging.getLogger(__name__)
 UTC = timezone.utc
 
 WORKFLOWS_DIR = Path(__file__).parent.parent / "workflows"
-UNIFIED_LEDGER = os.path.join(os.path.dirname(__file__), "..", "data", "status_ledger.db")
+UNIFIED_LEDGER = str(Path.cwd() / "data" / "status_ledger.db")
 
 
 def connect(db_path: str = UNIFIED_LEDGER) -> sqlite3.Connection:
@@ -58,10 +59,20 @@ def init_workflow_tables(conn: sqlite3.Connection):
 class WorkflowEngine:
     """Manages workflow definitions and auto-progression."""
 
-    def __init__(self, conn: sqlite3.Connection):
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        db_path: str | os.PathLike[str] | None = None,
+        workflows_dir: str | os.PathLike[str] | None = None,
+    ):
         self.conn = conn
         # Ensure row_factory is set (sqlite3.Row) so dict-style column access works
         conn.row_factory = sqlite3.Row
+        database_row = conn.execute("PRAGMA database_list").fetchone()
+        inferred_db_path = database_row[2] if database_row and database_row[2] else UNIFIED_LEDGER
+        self.db_path = str(Path(db_path or inferred_db_path).resolve())
+        self.workflows_dir = Path(workflows_dir or os.environ.get("OPENCLAW_WORKFLOWS_DIR", WORKFLOWS_DIR))
         self.workflows = self._load_definitions()
         init_workflow_tables(conn)
 
@@ -72,7 +83,7 @@ class WorkflowEngine:
         Normalizes step fields: actor→agent, on_result→on_complete.
         """
         workflows = {}
-        for yaml_file in WORKFLOWS_DIR.glob("*.yaml"):
+        for yaml_file in self.workflows_dir.glob("*.yaml"):
             try:
                 with open(yaml_file) as f:
                     data = yaml.safe_load(f)
@@ -103,7 +114,6 @@ class WorkflowEngine:
             log.error("Unknown workflow: %s", workflow_name)
             return None
 
-        import uuid
         run_id = f"wf_{uuid.uuid4().hex[:12]}"
         now = datetime.now(UTC).isoformat()
         first_step = wf["steps"][0]["id"]
@@ -153,6 +163,18 @@ class WorkflowEngine:
             expected_child = context.get("current_child_req")
             if expected_child != child_req:
                 continue
+
+            try:
+                from runtime.coordinator_spawn import CoordinatorSpawn
+
+                CoordinatorSpawn(self.db_path).complete_spawn(
+                    run["run_id"],
+                    child_req,
+                    result={"state": result_state, "summary": summary},
+                    success=result_state == "RESULT",
+                )
+            except Exception as exc:
+                log.warning("Could not close coordinator spawn %s: %s", child_req, exc)
 
             log.info("Workflow %s: step %s completed (%s)",
                      run["workflow_name"], current_step_id, result_state)
@@ -214,7 +236,7 @@ class WorkflowEngine:
                 try:
                     from runtime.notify_queue import log_notification  # type: ignore
                     log_notification(
-                        UNIFIED_LEDGER, child_req,
+                        self.db_path, child_req,
                         f"{current_step_id}->{next_step['id']}",
                         "conditional_pass_next", True)
                 except Exception as e:
@@ -443,9 +465,9 @@ class WorkflowEngine:
         # Use CoordinatorSpawn to create child task
         try:
             from runtime.coordinator_spawn import CoordinatorSpawn
-            cs = CoordinatorSpawn()
+            cs = CoordinatorSpawn(self.db_path)
             result = cs.spawn_full_lifecycle(
-                parent_task_id=row["workflow_name"],
+                parent_task_id=run_id,
                 target_agent=agent,
                 task_description=current_step.get("action", ""),
             )
@@ -459,37 +481,23 @@ class WorkflowEngine:
             # Register child in workflow context (critical: on_child_result matches on this)
             self.set_current_child(run_id, child_task_id)
 
-            # ── Send task to target agent via bridge.py push ──
-            # This creates a dispatch_queue entry that the dispatcher
-            # picks up and routes to the task_dispatch handler, which sends
-            # a Telegram notification and triggers the agent session.
-            try:
-                import subprocess
-                reason = (
-                    f"Workflow {row['workflow_name']} -> step {row['current_step']}: "
-                    f"{current_step.get('action', '')}"
+            from runtime.ledger import Ledger, StatusEvent
+
+            Ledger(self.db_path).write_event(
+                StatusEvent(
+                    state="DISPATCHED",
+                    actor=agent,
+                    source="workflow_engine",
+                    req=child_task_id,
+                    parent_req=run_id,
+                    stage=current_step["id"],
+                    payload={
+                        "pipeline": row["workflow_name"],
+                        "workflow_run_id": run_id,
+                        "action": current_step.get("action", ""),
+                    },
                 )
-                completed = subprocess.run(
-                    [
-                        "python3",
-                        os.path.join(os.path.dirname(__file__), "..", "scripts", "bridge.py"),
-                        "push", child_task_id,
-                        "--target", agent,
-                        "--reason", reason,
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=15,
-                )
-                if completed.returncode != 0:
-                    raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
-                log.info("Workflow %s: pushed child %s to bridge queue (agent=%s)",
-                         row["workflow_name"], child_task_id, agent)
-            except Exception as e:
-                reason = f"Failed to enqueue child {child_task_id}: {e}"
-                log.error("Workflow %s: %s", row["workflow_name"], reason)
-                self._fail_run(run_id, reason)
-                return None
+            )
 
             log.info("Workflow %s: dispatched step %s → %s (child=%s)",
                      row["workflow_name"], row["current_step"], agent, child_task_id)
@@ -615,21 +623,17 @@ class WorkflowEngine:
                 actions.append({"run_id": run["run_id"], "child_req": child_req,
                                 "action": action_name, "age_seconds": int(age)})
                 if apply and dispatch_count < 2:
-                    import subprocess
-                    completed = subprocess.run(
-                        [
-                            "python3",
-                            os.path.join(os.path.dirname(__file__), "..", "scripts", "bridge.py"),
-                            "push", child_req, "--target", snapshot["actor"],
-                            "--reason", f"ACK timeout retry for workflow {run['run_id']}",
-                        ],
-                        capture_output=True, text=True, timeout=15,
+                    self._enqueue_task_dispatch(
+                        child_req,
+                        snapshot["actor"],
+                        {"reason": f"ACK timeout retry for workflow {run['run_id']}"},
                     )
-                    if completed.returncode == 0:
-                        self._log_event(run["run_id"], run["current_step"],
-                                        "ack_timeout_retry", {"child_req": child_req})
-                    else:
-                        self._fail_run(run["run_id"], completed.stderr.strip() or "ACK retry failed")
+                    self._log_event(
+                        run["run_id"],
+                        run["current_step"],
+                        "ack_timeout_retry",
+                        {"child_req": child_req},
+                    )
                 elif apply:
                     self._fail_run(run["run_id"], f"ACK timeout after retry: {child_req}")
                 continue
@@ -641,6 +645,34 @@ class WorkflowEngine:
                     self._fail_run(run["run_id"], f"Execution timeout: {child_req}")
 
         return actions
+
+    def _enqueue_task_dispatch(
+        self,
+        task_id: str,
+        target_agent: str,
+        payload: dict[str, Any],
+    ) -> None:
+        """Insert a public-safe local dispatch row without private channel code."""
+        event_id = f"retry_{uuid.uuid4().hex}"
+        now = datetime.now(UTC).isoformat()
+        self.conn.execute(
+            """
+            INSERT INTO dispatch_queue
+            (queue_id, source_event_id, task_id, action_type, target_agent,
+             payload_json, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'task_dispatch', ?, ?, 'pending', ?, ?)
+            """,
+            (
+                f"disp_{event_id}_task_dispatch",
+                event_id,
+                task_id,
+                target_agent,
+                json.dumps(payload, ensure_ascii=False, sort_keys=True),
+                now,
+                now,
+            ),
+        )
+        self.conn.commit()
 
     def get_run_status(self, run_id: str) -> dict | None:
         """Get status of a specific workflow run."""

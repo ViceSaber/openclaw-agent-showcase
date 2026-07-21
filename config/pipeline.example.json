@@ -1,0 +1,26 @@
+{
+  "default_pipeline": "showcase-review",
+  "pipelines": {
+    "showcase-review": {
+      "chain": [
+        {"stage": "research", "actor": "researcher"},
+        {"stage": "review", "actor": "reviewer"},
+        {"stage": "notify", "actor": "notifier"}
+      ]
+    }
+  },
+  "transition_rules": [
+    {
+      "when": {"state": "DISPATCHED"},
+      "then": [{"action_type": "task_dispatch", "target": "event:actor"}]
+    },
+    {
+      "when": {"state": "RESULT"},
+      "then": [{"action_type": "notify_user_result_ready", "target": "notifier"}]
+    },
+    {
+      "when": {"state": "FAILED"},
+      "then": [{"action_type": "notify_failure", "target": "notifier"}]
+    }
+  ]
+}

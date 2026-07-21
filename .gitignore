@@ -11,6 +11,8 @@
 *.p12
 __pycache__/
 .pytest_cache/
+*.egg-info/
+build/
 .DS_Store
 tmp/
 cache/

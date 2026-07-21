@@ -1,0 +1,19 @@
+name: showcase-review
+description: Public-safe two-agent review workflow used by the runnable demo.
+steps:
+  - id: research
+    agent: researcher
+    action: Collect structured evidence for the request.
+    on_complete: review
+    on_fail: notify
+
+  - id: review
+    agent: reviewer
+    action: Review the evidence and produce a final quality decision.
+    on_complete: notify
+    on_fail: notify
+
+  - id: notify
+    agent: none
+    action: Record that the result is ready for delivery.
+    notify_on_complete: true

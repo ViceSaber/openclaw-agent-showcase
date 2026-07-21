@@ -19,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone, timedelta
 import json
+import os
+from pathlib import Path
 import sqlite3
 import uuid
 from typing import Any, Optional
@@ -36,6 +38,8 @@ _log = _logging.getLogger("openclaw.ledger")
 
 def _resolve_rule_target(target: str, event: "StatusEvent", config: dict) -> str | None:
     """Resolve a rule target. 'from_chain:stage' looks up the pipeline chain."""
+    if target == "event:actor":
+        return event.actor
     if target.startswith("from_chain:"):
         stage_name = target.split(":", 1)[1]
         pipeline = event.payload.get("pipeline", config.get("default_pipeline", "standard"))
@@ -166,11 +170,16 @@ def _enqueue_dispatch(conn: sqlite3.Connection, event: "StatusEvent") -> None:
 
     # Load pipeline config
     try:
-        config_path = Path(__file__).parent.parent / "data" / "pipeline_config.json"
+        configured_path = os.environ.get("OPENCLAW_PIPELINE_CONFIG")
+        config_path = (
+            Path(configured_path)
+            if configured_path
+            else Path(__file__).parent.parent / "config" / "pipeline.example.json"
+        )
         if not config_path.exists():
-            _log.warning(f"pipeline_config.json not found at {config_path}")
+            _log.warning("pipeline config not found at %s", config_path)
             return
-        config = json.loads(config_path.read_text())
+        config = json.loads(config_path.read_text(encoding="utf-8"))
     except Exception as e:
         _log.warning(f"Failed to load pipeline_config: {e}")
         return
@@ -229,9 +238,6 @@ def _enqueue_dispatch(conn: sqlite3.Connection, event: "StatusEvent") -> None:
             )
         except sqlite3.IntegrityError:
             pass  # idempotent: (source_event_id, action_type) UNIQUE
-
-
-from pathlib import Path
 
 
 class TransitionError(RuntimeError):
@@ -375,8 +381,8 @@ class Ledger:
 
     def write_event(self, event: StatusEvent) -> StatusEvent:
         event.finalize_keys()
-        self.validate_transition(event.req, event.state, event.scope)
         self.ensure_no_second_terminal(event.req, event.scope, event.terminal)
+        self.validate_transition(event.req, event.state, event.scope)
         self.validate_review_result(event)
 
         with self.connect() as conn:

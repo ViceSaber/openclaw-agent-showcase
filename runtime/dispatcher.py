@@ -20,9 +20,10 @@ import sys
 import time
 import uuid
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
 
 # ── Config ───────────────────────────────────────────────────────────────
-DB_PATH = os.environ.get("STATUS_LEDGER_DB", os.path.join(os.path.dirname(__file__), '..', 'data', 'status_ledger.db'))
+DB_PATH = os.environ.get("STATUS_LEDGER_DB", str(Path.cwd() / "data" / "status_ledger.db"))
 CLAIM_LIMIT = 20       # max candidates to claim per round
 PROCESS_LIMIT = 5      # max items to actually process
 CLAIM_TIMEOUT_SEC = 300  # stale claim threshold
@@ -77,8 +78,8 @@ def claim_batch(conn: sqlite3.Connection, now: str) -> list[sqlite3.Row]:
                attempt_count, max_attempts
         FROM dispatch_queue
         WHERE (status = 'pending'
-               OR (status = 'retry_pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)))
-          AND (claimed_at IS NULL OR claimed_at <= ?)
+               OR (status = 'retry_pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+               OR (status = 'processing' AND claimed_at IS NOT NULL AND claimed_at <= ?))
           AND action_type NOT IN ('progress', 'question', 'answer', 'cancel')
         ORDER BY priority ASC, created_at ASC
         LIMIT ?
@@ -95,8 +96,9 @@ def claim_batch(conn: sqlite3.Connection, now: str) -> list[sqlite3.Row]:
                 updated_at = ?
             WHERE id = ?
               AND (status = 'pending'
-                   OR (status = 'retry_pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)))
-        """, (DISPATCHER_NAME, now, now, row["id"], now)).rowcount
+                   OR (status = 'retry_pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+                   OR (status = 'processing' AND claimed_at IS NOT NULL AND claimed_at <= ?))
+        """, (DISPATCHER_NAME, now, now, row["id"], now, cutoff)).rowcount
 
         if affected == 1:
             conn.commit()  # commit each claim individually

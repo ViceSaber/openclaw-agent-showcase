@@ -1,10 +1,24 @@
 # Operational Statistics
 
-This is the file that distinguishes a "designed a system on paper" portfolio from a
-"ran a system for weeks" one. The numbers below are aggregate counts and distributions
-from the production status ledger. They have been sanitized: task names, agent
-identifiers, chat identifiers, and pipeline names have been replaced with generic labels.
-The counts and time spans are real.
+The numbers below are author-reported aggregate counts and distributions from the source
+status ledger. They have been sanitized: task names, agent identifiers, chat identifiers,
+and pipeline names have been replaced with generic labels. The public repository does not
+contain the source rows needed to independently verify the counts or time spans.
+
+## Verification boundary
+
+The production database is not published because aggregate rows can still leak private
+task timing and relationship patterns. These production counts are therefore not
+independently reproducible from this repository alone. They are supporting operational
+evidence, not a public benchmark.
+
+The query path itself is public and executable. Generate a fresh local ledger and inspect
+the same table and distribution families with:
+
+```bash
+openclaw-showcase --db /tmp/openclaw-showcase-demo.db
+openclaw-ledger-stats /tmp/openclaw-showcase-demo.db
+```
 
 ## Run window
 
@@ -138,17 +152,18 @@ specific task, agent, chat, or business domain has been replaced:
 The schema itself (in [`../schema/status_ledger.sql`](../schema/status_ledger.sql))
 contains no data and needed no redaction.
 
-## What this proves
+## What this supports
 
-Three things, concretely:
+If the author-reported counts are accurate, they support three conclusions:
 
-1. **The system ran, continuously, for weeks of concentrated use.** The watchdog table
+1. **The source system ran for weeks of concentrated use.** The watchdog table
    alone carries ~20,000 entries in the active window — not a one-shot demo.
-2. **Every reliability mechanism fired.** Stale-runs were auto-failed, retries were
+2. **The reported reliability paths were exercised.** Stale-runs were auto-failed, retries were
    exhausted into dead-letter, children failed and were counted, workflows both completed
    and failed. A portfolio that only shows the happy path is suspect; this one shows
    both.
-3. **The design held under real load.** ~1,200 task events, 75 sub-agent delegations,
+3. **The reported load was handled by the design.** ~1,200 task events, 75 sub-agent delegations,
    ~320 dispatch rows, with a clean separation between `done` and `dead_letter` and no
    rows rotting in `pending`. The queue-and-retry and state-machine designs in this
-   repository are not aspirational — they carried production traffic.
+   repository match the structures described as carrying that traffic. The public demo
+   verifies behavior on a fresh local ledger, not the private production history.

@@ -92,6 +92,15 @@ class CoordinatorSpawn(CoordinatorBridge):
         """
         now = iso_now()
 
+        self._ensure_task(parent_task_id, to_agent="coordinator", kind="workflow")
+        self._ensure_task(
+            child_task_id,
+            from_agent="coordinator",
+            to_agent=target_agent,
+            kind="subagent",
+            payload={"task_description": task_description},
+        )
+
         # Update parent to WAITING
         self._update_task(parent_task_id,
                           status=TaskStatus.WAITING,
@@ -162,6 +171,13 @@ class CoordinatorSpawn(CoordinatorBridge):
 
         # Update spawn record
         status = "COMPLETED" if success else "FAILED"
+        child_status = TaskStatus.RESULT if success else TaskStatus.FAILED
+        self._update_task(
+            child_task_id,
+            status=child_status,
+            finished_at=now,
+            result_json=json.dumps(result or {}, ensure_ascii=False, sort_keys=True),
+        )
         with self._connect() as conn:
             conn.execute(
                 "UPDATE subagent_spawns SET status=?, completed_at=?, result_json=? "
@@ -287,7 +303,7 @@ class CoordinatorSpawn(CoordinatorBridge):
         """
         try:
             from runtime.agent_health import AgentHealth
-            ah = AgentHealth()
+            ah = AgentHealth(self.db_path)
             results = ah.check_all()
             for r in results:
                 if r["agent"] == target_agent:
@@ -301,7 +317,7 @@ class CoordinatorSpawn(CoordinatorBridge):
             # If health check fails, assume available (fail-open)
             return {"available": True, "status": "unknown", "reasons": [],
                     "agent": target_agent, "error": str(e)}
-        return {"available": False, "status": "not_found", "reasons": [],
+        return {"available": True, "status": "unknown", "reasons": [],
                 "agent": target_agent}
 
     def choose_available_agent(

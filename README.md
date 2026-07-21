@@ -1,22 +1,54 @@
-# OpenClaw Agent Showcase
+# OpenClaw Orchestration Showcase
 
-A public-safe portfolio repository for a **multi-agent voice + messaging system** focused on practical AI application engineering.
+A runnable, public-safe portfolio repository for the **orchestration and reliability
+layer** of a multi-agent system. The original system also handled voice and messaging;
+those credential-bearing integrations are documented but intentionally not published.
 
 This showcase highlights how I approach:
 
-- **multi-agent orchestration**
-- **voice pipeline integration (STT → LLM → TTS)**
-- **model routing and fallback design**
-- **task lifecycle tracking**
+- **runnable multi-agent orchestration**
+- **task lifecycle tracking and queue recovery**
 - **delivery reliability and cost awareness**
+- **documented voice pipeline boundaries (STT → LLM → TTS)**
+- **documented model-routing and fallback design**
 
 It is intentionally **sanitized for public release**: no production credentials, no private user data, no raw internal prompts, and no proprietary workflow logic.
+
+## Run it locally
+
+Requirements: Python 3.11+.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python -m unittest discover -v
+openclaw-showcase --db /tmp/openclaw-showcase-demo.db
+openclaw-ledger-stats /tmp/openclaw-showcase-demo.db
+```
+
+The demo runs a real local path without API keys:
+
+```text
+workflow start
+  -> researcher child task
+  -> SQLite dispatch queue
+  -> RESULT event
+  -> reviewer child task
+  -> review validation
+  -> local result notification
+  -> completed workflow
+```
+
+External model calls, Telegram delivery, STT, and TTS are replaced by explicit
+local-only adapters. A successful demo therefore proves the public orchestration path,
+not access to private channels or production providers.
 
 ---
 
 ## What this repository is really about
 
-This is not a chatbot toy repo.
+This is not a chatbot UI or a drop-in hosted product.
 
 It is a showcase of the system layer around AI applications: how requests are routed, how agents coordinate, how long-running work is tracked, how voice fits into the flow, and how reliability / cost tradeoffs are handled in practice.
 
@@ -51,13 +83,13 @@ It is a showcase of the system layer around AI applications: how requests are ro
 
 ---
 
-## What this showcase now includes — a real production ledger
+## What this showcase now includes — a runnable public ledger
 
-This repository began as architecture notes and small demo utilities. It now also contains
-the **actual schema and operational record of a multi-agent status ledger that ran in
-production for several weeks of concentrated use** — sanitized of all task content, agent identities, and chat
-identifiers, but with the table definitions, indexes, state machine, and aggregate
-statistics intact.
+This repository began as architecture notes and small demo utilities. It now contains a
+**sanitized schema, runnable core orchestration modules, and local verification path** for
+a multi-agent status ledger, plus author-reported aggregate statistics from several weeks
+of concentrated use. Task content, agent identities, chat identifiers, credentials, and
+the source database behind those aggregate claims are not published.
 
 If you are evaluating engineering depth, read these first:
 
@@ -67,10 +99,11 @@ If you are evaluating engineering depth, read these first:
 - [`schema/task-state-machine.md`](schema/task-state-machine.md) — the 11-state task
   lifecycle, the four companion flags (`terminal`, `visible`, `wait_class`, `dedupe_key`),
   and what the schema enforces vs. leaves to the app.
-- [`docs/operational-stats.md`](docs/operational-stats.md) — aggregate counts and
+- [`docs/operational-stats.md`](docs/operational-stats.md) — reported aggregate counts and
   distributions from the real ledger, scoped to its active window: ~1,200 task events,
   ~320 dispatch rows, 75 sub-agent spawns, 20 workflow runs, ~20,000 watchdog entries.
-  Proof the system ran, not just that it was designed.
+  The source database is private, so treat these as sanitized operational evidence rather
+  than independently reproducible public telemetry.
 
 Then the **implementation**, not just the design:
 
@@ -84,6 +117,8 @@ Then the **implementation**, not just the design:
   delegation lifecycle with DEGRADED health gating and fallback agent selection.
 - [`runtime/workflow_engine.py`](runtime/workflow_engine.py) — YAML-defined multi-step
   pipelines with auto-progression based on child task results.
+- [`runtime/demo.py`](runtime/demo.py) — credential-free end-to-end demonstration using
+  the same ledger, dispatcher, coordinator, and workflow engine.
 
 Then the supporting design docs:
 
@@ -136,6 +171,8 @@ openclaw-agent-showcase/
 ├── .env.example
 ├── schema/                  ← production status ledger: SQL + state machine + queue design
 ├── runtime/                 ← core orchestration modules (ledger, dispatcher, coordinator, workflow)
+├── workflows/               ← runnable public-safe YAML workflow
+├── tests/                   ← state, dispatch, coordinator, workflow, and demo tests
 ├── docs/                    ← architecture, routing, pipeline, reliability, stats, sanitization
 ├── examples/                ← redacted interaction and task-flow examples
 ├── scripts/                 ← small public-safe demo utilities
@@ -146,7 +183,7 @@ openclaw-agent-showcase/
 ### Key folders
 - `schema/` — the actual `status_ledger` schema and the prose companions to its state
   machine and dispatch queue.
-- `runtime/` — the core orchestration modules extracted from the production system:
+- `runtime/` — the public core orchestration modules:
   `ledger.py` (event log + state machine + atomic dispatch writes), `dispatcher.py`
   (claim-mode work queue), `coordinator_spawn.py` (parent→child delegation), and
   `workflow_engine.py` (multi-step pipelines). **The strongest implementation evidence.**
@@ -183,11 +220,10 @@ See [`docs/sanitization-boundary.md`](docs/sanitization-boundary.md) for the pub
 ## Tech represented
 
 - Python
-- LLM APIs / model routers
-- speech-to-text
-- text-to-speech
-- messaging platform integration
-- SQLite task / status tracking — production-grade: 15+ tables, CHECK-constrained state
+- model-routing and agent-handoff contracts
+- documented speech-to-text / text-to-speech integration boundaries
+- local-only public dispatch and notification adapters
+- SQLite task / status tracking — production-oriented: 15+ tables, CHECK-constrained state
   machines, composite indexes, append-only event log plus current-state snapshot, priority
   dispatch queue with retry/claim/dead-letter, workflow orchestration, watchdog and
   cross-agent health monitoring. Full schema in [`schema/status_ledger.sql`](schema/status_ledger.sql).
@@ -214,15 +250,17 @@ That system layer is what this showcase is meant to highlight.
 
 ## Notes
 
-This is a **sanitized showcase repository**, not a full production dump. The schema,
-design docs, and aggregate statistics in [`schema/`](schema/) and [`docs/`](docs/) are
-real and from production; the task content, agent identities, and chat identifiers that
-flowed through them are not.
+This is a **sanitized showcase repository**, not a full production dump. The schema and
+core modules were extracted from the production system, while the public adapters and
+demo workflow are credential-free replacements. Aggregate production statistics are
+reported in [`docs/operational-stats.md`](docs/operational-stats.md); the source database,
+task content, agent identities, and chat identifiers are not published.
 
 If you are reviewing this repository from a hiring perspective, the main signals are:
 - system design thinking — see [`schema/status_ledger.sql`](schema/status_ledger.sql)
 - workflow reliability awareness — see [`docs/reliability-mechanisms.md`](docs/reliability-mechanisms.md)
-- production operation, not just design — see [`docs/operational-stats.md`](docs/operational-stats.md)
+- reported production operation, with a stated verification boundary — see
+  [`docs/operational-stats.md`](docs/operational-stats.md)
 - AI integration pragmatism
 - architecture communication quality
 - engineering judgment around safe public sharing — see [`docs/sanitization-boundary.md`](docs/sanitization-boundary.md)
